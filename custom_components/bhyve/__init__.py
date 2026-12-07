@@ -10,6 +10,8 @@ from homeassistant.const import (
     CONF_PASSWORD,
     CONF_USERNAME,
     EVENT_HOMEASSISTANT_STOP,
+    MAJOR_VERSION,
+    MINOR_VERSION,
     Platform,
 )
 from homeassistant.core import HomeAssistant
@@ -42,7 +44,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # Home Assistant 2026.8 added `via_device_id` to DeviceInfo and deprecated
 # `via_device`, which stops working in 2027.8. Older releases reject the new key.
-VIA_DEVICE_ID_SUPPORTED = "via_device_id" in DeviceInfo.__optional_keys__
+# Checked by version: 2026.12 made DeviceInfo a dataclass and deprecated reading
+# `DeviceInfo.__optional_keys__`.
+VIA_DEVICE_ID_SUPPORTED = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 8)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -107,7 +111,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not bridge_id:
             continue
         bridge_entry = device_registry.async_get_or_create(
-            config_entry_id=entry.entry_id, **build_device_info(device)
+            config_entry_id=entry.entry_id, **build_device_fields(device)
         )
         bridge_device_ids[bridge_id] = bridge_entry.id
         if gateway_topic := device.get("device_gateway_topic"):
@@ -177,6 +181,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 def build_device_info(device: BHyveDevice) -> DeviceInfo:
     """Describe a B-hyve device for the device registry."""
+    return DeviceInfo(**build_device_fields(device))
+
+
+def build_device_fields(device: BHyveDevice) -> dict[str, Any]:
+    """
+    Return a B-hyve device's registry fields as a plain dict.
+
+    Home Assistant 2026.12 made DeviceInfo a dataclass and deprecated setting,
+    reading or unpacking it like a mapping, while older releases have a
+    TypedDict. A plain dict is built and unpacked the same way on both.
+    """
     device_id = device.get("id", "")
     connections: set[tuple[str, str]] = set()
     if mac_address := device.get("mac_address"):
@@ -185,16 +200,16 @@ def build_device_info(device: BHyveDevice) -> DeviceInfo:
         formatted_mac = ":".join(raw[i : i + 2] for i in range(0, len(raw), 2))
         connections.add((CONNECTION_NETWORK_MAC, formatted_mac))
 
-    return DeviceInfo(
-        identifiers={(DOMAIN, device_id)},
-        connections=connections,
-        manufacturer=MANUFACTURER,
-        configuration_url=f"https://techsupport.orbitbhyve.com/dashboard/support/device/{device_id}",
-        name=device.get("name", ""),
-        model=device.get("hardware_version"),
-        hw_version=device.get("hardware_version"),
-        sw_version=device.get("firmware_version"),
-    )
+    return {
+        "identifiers": {(DOMAIN, device_id)},
+        "connections": connections,
+        "manufacturer": MANUFACTURER,
+        "configuration_url": f"https://techsupport.orbitbhyve.com/dashboard/support/device/{device_id}",
+        "name": device.get("name", ""),
+        "model": device.get("hardware_version"),
+        "hw_version": device.get("hardware_version"),
+        "sw_version": device.get("firmware_version"),
+    }
 
 
 class BHyveCoordinatorEntity(CoordinatorEntity[BHyveDataUpdateCoordinator]):
@@ -212,7 +227,7 @@ class BHyveCoordinatorEntity(CoordinatorEntity[BHyveDataUpdateCoordinator]):
         self._device_name = device.get("name", "")
         self._mac_address = device.get("mac_address")
 
-        device_info = build_device_info(device)
+        device_fields = build_device_fields(device)
 
         # Link non-bridge devices to their bridge via device_gateway_topic
         if self._device_type != DEVICE_BRIDGE:
@@ -223,11 +238,11 @@ class BHyveCoordinatorEntity(CoordinatorEntity[BHyveDataUpdateCoordinator]):
                 # async_setup_entry registered the bridge, so its id is known.
                 bridge_device_ids = getattr(coordinator, "bridge_device_ids", {})
                 if bridge_entry_id := bridge_device_ids.get(bridge_id):
-                    device_info["via_device_id"] = bridge_entry_id
+                    device_fields["via_device_id"] = bridge_entry_id
             elif bridge_id:
-                device_info["via_device"] = (DOMAIN, bridge_id)
+                device_fields["via_device"] = (DOMAIN, bridge_id)
 
-        self._attr_device_info = device_info
+        self._attr_device_info = DeviceInfo(**device_fields)
 
         LOGGER.debug(
             "Creating %s: %s - %s",

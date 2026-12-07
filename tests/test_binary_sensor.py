@@ -15,6 +15,8 @@ from custom_components.bhyve.binary_sensor import (
 from custom_components.bhyve.coordinator import BHyveDataUpdateCoordinator
 from custom_components.bhyve.pybhyve.typings import BHyveDevice
 
+from . import device_info_value
+
 # Test constants
 TEST_RSSI_NORMAL = -45
 TEST_RSSI_ALARM = -55
@@ -925,8 +927,10 @@ class TestBridgeViaDevice:
         with patch("custom_components.bhyve.VIA_DEVICE_ID_SUPPORTED", new=True):
             sensor = self._flood_sensor(coordinator, "devices-1")
 
-        assert sensor.device_info["via_device_id"] == "registry-id-abc"
-        assert "via_device" not in sensor.device_info
+        assert (
+            device_info_value(sensor.device_info, "via_device_id") == "registry-id-abc"
+        )
+        assert device_info_value(sensor.device_info, "via_device") is None
 
     async def test_child_device_links_by_identifier_on_old_ha(self) -> None:
         """Before HA 2026.8 the link uses the deprecated via_device identifier."""
@@ -937,8 +941,11 @@ class TestBridgeViaDevice:
         with patch("custom_components.bhyve.VIA_DEVICE_ID_SUPPORTED", new=False):
             sensor = self._flood_sensor(coordinator, "devices-1")
 
-        assert sensor.device_info["via_device"] == ("bhyve", "bridge-id-123")
-        assert "via_device_id" not in sensor.device_info
+        assert device_info_value(sensor.device_info, "via_device") == (
+            "bhyve",
+            "bridge-id-123",
+        )
+        assert device_info_value(sensor.device_info, "via_device_id") is None
 
     async def test_child_device_with_unregistered_bridge_has_no_link(self) -> None:
         """No link is set when the bridge is missing from the registry."""
@@ -949,8 +956,8 @@ class TestBridgeViaDevice:
         with patch("custom_components.bhyve.VIA_DEVICE_ID_SUPPORTED", new=True):
             sensor = self._flood_sensor(coordinator, "devices-1")
 
-        assert "via_device_id" not in sensor.device_info
-        assert "via_device" not in sensor.device_info
+        assert device_info_value(sensor.device_info, "via_device_id") is None
+        assert device_info_value(sensor.device_info, "via_device") is None
 
     async def test_bridge_device_has_no_via_device(self) -> None:
         """A bridge device does not link to itself."""
@@ -981,8 +988,8 @@ class TestBridgeViaDevice:
             coordinator=coordinator, device=bridge_device, description=description
         )
 
-        assert "via_device" not in sensor.device_info
-        assert "via_device_id" not in sensor.device_info
+        assert device_info_value(sensor.device_info, "via_device") is None
+        assert device_info_value(sensor.device_info, "via_device_id") is None
 
     async def test_child_device_without_gateway_has_no_via_device(self) -> None:
         """A device without a gateway topic has no link."""
@@ -990,5 +997,27 @@ class TestBridgeViaDevice:
 
         sensor = self._flood_sensor(coordinator, None)
 
-        assert "via_device" not in sensor.device_info
-        assert "via_device_id" not in sensor.device_info
+        assert device_info_value(sensor.device_info, "via_device") is None
+        assert device_info_value(sensor.device_info, "via_device_id") is None
+
+    async def test_device_info_logs_no_deprecation_warning(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """
+        Linking a child device reads and sets no DeviceInfo like a mapping.
+
+        Home Assistant 2026.12 logs a warning for each mapping-style use of a
+        DeviceInfo. Older versions log nothing either way, so this guards
+        current releases.
+        """
+        coordinator = create_mock_coordinator({})
+        coordinator.gateway_to_bridge = {"devices-1": "bridge-id-123"}
+        coordinator.bridge_device_ids = {"bridge-id-123": "registry-id-abc"}
+
+        for supported in (True, False):
+            with patch(
+                "custom_components.bhyve.VIA_DEVICE_ID_SUPPORTED", new=supported
+            ):
+                self._flood_sensor(coordinator, "devices-1")
+
+        assert "DeviceInfo" not in caplog.text
