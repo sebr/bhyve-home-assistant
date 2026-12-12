@@ -173,6 +173,40 @@ async def test_zone_valve_hides_wrong_next_start_time(
     assert ("next_start_programs" in attrs) is shown
 
 
+@pytest.mark.freeze_time("2026-04-01T00:00:00+00:00")
+async def test_zone_valve_computes_next_start_for_gen2_timers(
+    mock_sprinkler_device: BHyveDevice,
+    mock_zone_data: BHyveZone,
+) -> None:
+    """With no usable next_start_time, the valve shows the programs' (#453)."""
+    device = {**mock_sprinkler_device, "status": {"run_mode": "auto"}}
+    programs = {
+        "p1": {
+            "id": "p1",
+            "device_id": device["id"],
+            "program": "a",
+            "enabled": True,
+            "start_times": ["18:00"],
+            "frequency": {"type": "even"},
+        }
+    }
+    coordinator = create_mock_coordinator(
+        {device["id"]: {"device": device, "history": [], "landscapes": {}}},
+        programs,
+    )
+    valve = BHyveZoneValve(
+        coordinator=coordinator,
+        device=device,
+        zone=mock_zone_data,
+        zone_name="Front Yard",
+        device_programs=list(programs.values()),
+    )
+
+    attrs = valve.extra_state_attributes
+    assert attrs["next_start_time"] == "2026-04-02T18:00:00+00:00"
+    assert attrs["next_start_programs"] == ["a"]
+
+
 async def test_zone_valve_open_close(
     hass: HomeAssistant,
     mock_sprinkler_device: BHyveDevice,

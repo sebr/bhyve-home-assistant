@@ -23,7 +23,7 @@ from .const import (
     DEVICE_SPRINKLER,
     DOMAIN,
 )
-from .util import next_watering_time, orbit_time_to_local_time
+from .util import next_watering, orbit_time_to_local_time
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -92,6 +92,8 @@ class BHyveSensorEntityDescription(SensorEntityDescription):
     icon_fn: Any = None
     # Callable that takes device_data and native_value, returns bool
     available_fn: Any = None
+    # Pass the device's timer programs to value_fn and attributes_fn as well
+    uses_programs: bool = False
 
 
 SENSOR_TYPES_SPRINKLER: tuple[BHyveSensorEntityDescription, ...] = (
@@ -111,11 +113,13 @@ SENSOR_TYPES_SPRINKLER: tuple[BHyveSensorEntityDescription, ...] = (
         unique_id_suffix="next_watering",
         device_class=SensorDeviceClass.TIMESTAMP,
         icon="mdi:sprinkler-variant",
-        value_fn=lambda data: next_watering_time(data.get("status", {})),
-        attributes_fn=lambda data: (
-            {ATTR_NEXT_START_PROGRAMS: programs}
-            if next_watering_time(status := data.get("status", {})) is not None
-            and (programs := status.get("next_start_programs"))
+        uses_programs=True,
+        value_fn=lambda data, programs: (
+            nxt[0] if (nxt := next_watering(data, programs)) else None
+        ),
+        attributes_fn=lambda data, programs: (
+            {ATTR_NEXT_START_PROGRAMS: nxt[1]}
+            if (nxt := next_watering(data, programs)) and nxt[1]
             else {}
         ),
     ),
@@ -210,6 +214,7 @@ async def async_setup_entry(
                     attributes_fn=base_description.attributes_fn,
                     icon_fn=base_description.icon_fn,
                     available_fn=base_description.available_fn,
+                    uses_programs=base_description.uses_programs,
                 )
                 sensors.append(BHyveSensor(coordinator, device, description))
 
@@ -325,8 +330,14 @@ class BHyveSensor(BHyveCoordinatorEntity, SensorEntity):
     def native_value(self) -> datetime | int | float | str | None:
         """Return the state of the entity."""
         if self.entity_description.value_fn:
-            return self.entity_description.value_fn(self.device_data)
+            return self.entity_description.value_fn(*self._fn_args)
         return None
+
+    @property
+    def _fn_args(self) -> tuple[Any, ...]:
+        if self.entity_description.uses_programs:
+            return (self.device_data, self.device_programs)
+        return (self.device_data,)
 
     @property
     def icon(self) -> str | None:
@@ -339,7 +350,7 @@ class BHyveSensor(BHyveCoordinatorEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the device state attributes."""
         if self.entity_description.attributes_fn:
-            return self.entity_description.attributes_fn(self.device_data)
+            return self.entity_description.attributes_fn(*self._fn_args)
         return {}
 
     @property

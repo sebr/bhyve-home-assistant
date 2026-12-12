@@ -59,6 +59,7 @@ def create_sensor_description(
         attributes_fn=base_description.attributes_fn,
         icon_fn=base_description.icon_fn,
         available_fn=base_description.available_fn,
+        uses_programs=base_description.uses_programs,
     )
 
 
@@ -766,3 +767,27 @@ class TestBHyveNextWateringSensor:
 
         assert sensor.native_value is not None
         assert sensor.extra_state_attributes == {"programs": ["e"]}
+
+    async def test_gen2_stale_time_falls_back_to_programs(
+        self,
+        mock_sprinkler_device_with_next_start_time: BHyveDevice,
+    ) -> None:
+        """Gen 2 timers leave next_start_time stale; use the programs (#453)."""
+        device = mock_sprinkler_device_with_next_start_time
+        device["status"]["next_start_time"] = "2026-03-09T19:00:00+00:00"
+        sensor = self._build_sensor(device)
+        sensor.coordinator.data["programs"] = {
+            "p1": {
+                "id": "p1",
+                "device_id": device["id"],
+                "program": "b",
+                "enabled": True,
+                "start_times": ["06:30"],
+                "frequency": {"type": "days", "days": [3]},  # Wednesdays
+            }
+        }
+
+        # Frozen at Wed 2026-04-01 00:00 UTC; HA's test zone is UTC.
+        assert sensor.native_value is not None
+        assert sensor.native_value.isoformat() == "2026-04-01T06:30:00+00:00"
+        assert sensor.extra_state_attributes == {"programs": ["b"]}

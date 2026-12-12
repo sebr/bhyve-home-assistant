@@ -246,6 +246,15 @@ class BHyveCoordinatorEntity(CoordinatorEntity[BHyveDataUpdateCoordinator]):
         )
 
     @property
+    def device_programs(self) -> list[dict[str, Any]]:
+        """Get this device's timer programs from coordinator."""
+        return [
+            program
+            for program in (self.coordinator.data or {}).get("programs", {}).values()
+            if program.get("device_id") == self._device_id
+        ]
+
+    @property
     def available(self) -> bool:
         """Entity available when device connected."""
         return self.device_data.get("is_connected", False)
