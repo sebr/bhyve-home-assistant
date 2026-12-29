@@ -217,7 +217,7 @@ A **program** `switch` entity is created for each program attached to each zone.
 | `frequency.days`       | `list[int]`    | Configured days for watering (when `type` is `days`). `0` is Sunday, `1` is Monday etc... |
 | `frequency.interval`   | `int`          | Number of days between watering (when `type` is `interval`).      |
 | `budget`               | `int`          | Watering budget as a percentage. Scales each zone's run time.<sup>†</sup> |
-| `program_start_date`   | `string`       | Date the program starts, if one is set. <sup>†</sup>              |
+| `program_start_date`   | `string`       | Date the program starts (`YYYY-MM-DD`, in the device's time zone), if one is set.<sup>†</sup> |
 | `run_times`            | `list[object]` | Configured watering run times.<sup>†</sup>                        |
 | `run_times[].run_time` | `int`          | Minutes of watering.                                              |
 | `run_times[].station`  | `int`          | Zone id to water.                                                 |
@@ -284,4 +284,9 @@ data:
     interval: 15
   program_start_date: "2026-12-28"
 ```
+
+Change the interval and the start date in one call as above. A second call made right away can still see the program's old values and send them back.
+
+> [!NOTE]
+> The start date is also the first day the program may run, and some timers use it with an end date for a season. Take care when changing it on a seasonal program. A start date can only be removed in the B-hyve app.
 

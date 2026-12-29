@@ -18,6 +18,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from . import BHyveCoordinatorEntity, async_run_each, bhyve_command
 from .const import (
@@ -29,12 +30,13 @@ from .pybhyve.typings import BHyveTimerProgram
 from .util import (
     orbit_date_timestamp,
     orbit_time_to_local_time,
+    orbit_timestamp_date,
     orbit_timestamp_now,
     rain_delay_active,
 )
 
 if TYPE_CHECKING:
-    from datetime import date
+    from datetime import date, tzinfo
 
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant, ServiceCall
@@ -363,6 +365,19 @@ class BHyveProgramSwitch(BHyveCoordinatorEntity, SwitchEntity):
 
         self._program_id = program.get("id", "0")
         self._attr_unique_id = f"{PROGRAM_UNIQUE_ID_PREFIX}{self._program_id}"
+        self._device_time_zone: tzinfo | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Load the device's time zone, which program dates are relative to."""
+        await super().async_added_to_hass()
+        time_zone_id = (self.device_data.get("timezone") or {}).get("timezone_id")
+        if time_zone_id:
+            self._device_time_zone = await dt_util.async_get_time_zone(time_zone_id)
+
+    @property
+    def _time_zone(self) -> tzinfo:
+        """Return the device's time zone, else Home Assistant's."""
+        return self._device_time_zone or dt_util.get_default_time_zone()
 
     @property
     def program_data(self) -> dict[str, Any]:
@@ -373,6 +388,9 @@ class BHyveProgramSwitch(BHyveCoordinatorEntity, SwitchEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the device state attributes."""
         program = self.program_data
+        start_date = orbit_timestamp_date(
+            program.get("program_start_date"), self._time_zone
+        )
         return {
             "device_id": self._device_id,
             "is_smart_program": program.get("is_smart_program", False),
@@ -380,7 +398,7 @@ class BHyveProgramSwitch(BHyveCoordinatorEntity, SwitchEntity):
             "start_times": program.get("start_times"),
             "budget": program.get("budget"),
             "program": program.get("program"),
-            "program_start_date": program.get("program_start_date"),
+            "program_start_date": start_date.isoformat() if start_date else None,
             "run_times": program.get("run_times"),
         }
 
@@ -445,7 +463,9 @@ class BHyveProgramSwitch(BHyveCoordinatorEntity, SwitchEntity):
             program["budget"] = budget
             changed.append("budget")
         if program_start_date is not None:
-            program["program_start_date"] = orbit_date_timestamp(program_start_date)
+            program["program_start_date"] = orbit_date_timestamp(
+                program_start_date, self._time_zone
+            )
             changed.append("program_start_date")
 
         _LOGGER.info(
