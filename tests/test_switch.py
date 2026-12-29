@@ -1,8 +1,10 @@
 """Test BHyve switch entities."""
 
+from datetime import date
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import voluptuous as vol
 from homeassistant.components.switch import SwitchDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
@@ -13,6 +15,7 @@ from custom_components.bhyve.coordinator import BHyveDataUpdateCoordinator
 from custom_components.bhyve.pybhyve.errors import RequestError, WebsocketError
 from custom_components.bhyve.pybhyve.typings import BHyveDevice, BHyveTimerProgram
 from custom_components.bhyve.switch import (
+    UPDATE_PROGRAM_SCHEMA,
     BHyveProgramSwitch,
     BHyveRainDelaySwitch,
     BHyveSmartWateringSwitch,
@@ -632,6 +635,41 @@ class TestBHyveProgramSwitch:
         assert payload["start_times"] == mock_timer_program["start_times"]
         assert payload["frequency"] == mock_timer_program["frequency"]
         assert payload["enabled"] is True
+
+    async def test_update_program_config_program_start_date(
+        self,
+        hass: HomeAssistant,
+        mock_sprinkler_device: BHyveDevice,
+        mock_timer_program: BHyveTimerProgram,
+        mock_coordinator: MagicMock,
+    ) -> None:
+        """Test the start date is sent as local midnight in UTC."""
+        await hass.config.async_set_time_zone("America/Phoenix")
+        switch = BHyveProgramSwitch(
+            coordinator=mock_coordinator,
+            device=mock_sprinkler_device,
+            program=mock_timer_program,
+            description=create_program_switch_description(),
+        )
+
+        await switch.async_update_program_config(program_start_date=date(2026, 12, 28))
+
+        mock_coordinator.client.update_program.assert_called_once()
+        program_id, payload = mock_coordinator.client.update_program.call_args[0]
+        assert program_id == TEST_PROGRAM_ID
+        assert payload["program_start_date"] == "2026-12-28T07:00:00.000Z"
+        # Unchanged fields are preserved
+        assert payload["start_times"] == mock_timer_program["start_times"]
+        assert payload["frequency"] == mock_timer_program["frequency"]
+        assert payload["enabled"] is True
+
+    def test_update_program_schema_parses_start_date(self) -> None:
+        """Test the service schema accepts a date string and rejects others."""
+        data = {"entity_id": "switch.trees_program"}
+        parsed = UPDATE_PROGRAM_SCHEMA({**data, "program_start_date": "2026-12-28"})
+        assert parsed["program_start_date"] == date(2026, 12, 28)
+        with pytest.raises(vol.Invalid):
+            UPDATE_PROGRAM_SCHEMA({**data, "program_start_date": "not a date"})
 
     async def test_update_program_config_requires_at_least_one_field(
         self,

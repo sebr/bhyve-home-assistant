@@ -1,6 +1,6 @@
 """Utility functions for the BHyve integration."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.util import dt
@@ -50,6 +50,11 @@ def orbit_time_to_local_time(timestamp: str | None) -> datetime | None:
 def orbit_timestamp_now() -> str:
     """Return the current UTC time in the format Orbit expects in commands."""
     return dt.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def orbit_date_timestamp(value: date) -> str:
+    """Return local midnight of a date in the UTC format Orbit stores."""
+    return dt.as_utc(dt.start_of_local_day(value)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
 def filter_configured_devices(entry: ConfigEntry, all_devices: list) -> list:

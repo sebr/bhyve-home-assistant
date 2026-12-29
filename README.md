@@ -217,6 +217,7 @@ A **program** `switch` entity is created for each program attached to each zone.
 | `frequency.days`       | `list[int]`    | Configured days for watering (when `type` is `days`). `0` is Sunday, `1` is Monday etc... |
 | `frequency.interval`   | `int`          | Number of days between watering (when `type` is `interval`).      |
 | `budget`               | `int`          | Watering budget as a percentage. Scales each zone's run time.<sup>†</sup> |
+| `program_start_date`   | `string`       | Date the program starts, if one is set. <sup>†</sup>              |
 | `run_times`            | `list[object]` | Configured watering run times.<sup>†</sup>                        |
 | `run_times[].run_time` | `int`          | Minutes of watering.                                              |
 | `run_times[].station`  | `int`          | Zone id to water.                                                 |
@@ -246,7 +247,7 @@ This integration provides the following services:
 | `bhyve.set_manual_preset_runtime` | `entity_id` - zone(s) entity to set the preset runtime. This should be a reference to a zone valve entity <br/> `minutes` - number of minutes to water for | Set the default time a zone is watered for when the valve is opened. Support for this service appears to be patchy, and it has been difficult to identify the devices or under which conditions it works      |
 | `bhyve.set_smart_watering_soil_moisture` | `entity_id` - zone(s) entity to set the moisture level for. This should be a reference to a zone valve entity <br/> `percentage` - soil moisture level between 0 - 100 | Set Smart Watering soil moisture level for a zone     |
 | `bhyve.start_program` | `entity_id` - program entity to start. This should be a reference to a program switch entity | Starts a pre-configured watering program. Watering programs cannot be created via this integration and must first be set up in the B-Hyve app |
-| `bhyve.update_program` | `entity_id` - program switch to update <br/> `start_times` - _(optional)_ list of watering start times in `HH:MM` format <br/> `frequency` - _(optional)_ frequency configuration object (must include a `type`, known values: `days`, `interval`) <br/> `budget` - _(optional)_ watering budget as a percentage (0-200) | Update the configuration of an existing non-smart program. At least one of `start_times`, `frequency` or `budget` must be provided |
+| `bhyve.update_program` | `entity_id` - program switch to update <br/> `start_times` - _(optional)_ list of watering start times in `HH:MM` format <br/> `frequency` - _(optional)_ frequency configuration object (must include a `type`, known values: `days`, `interval`) <br/> `budget` - _(optional)_ watering budget as a percentage (0-200) <br/> `program_start_date` - _(optional)_ date the program starts, as `YYYY-MM-DD` | Update the configuration of an existing non-smart program. At least one of `start_times`, `frequency`, `budget` or `program_start_date` must be provided |
 
 ### `bhyve.update_program` example
 
@@ -271,4 +272,16 @@ The `frequency` object mirrors the B-Hyve API structure. Known `type` values:
 - `interval` with `interval: N` to water every N days
 
 The `budget` is a percentage that scales each zone's run time. `100` means unchanged, `50` halves every run time, `200` doubles it. Valid range is 0&ndash;200.
+
+When a program has a start date, Orbit appears to count an `interval` schedule from it, so changing only `interval` can move the next watering day. Set `program_start_date` to the day to count from, for example the last day the program ran, to keep the schedule in step:
+
+```yaml
+service: bhyve.update_program
+data:
+  entity_id: switch.trees_program
+  frequency:
+    type: interval
+    interval: 15
+  program_start_date: "2026-12-28"
+```
 
