@@ -136,7 +136,7 @@
     },
     "update_program": {
       "name": "Update program",
-      "description": "Update a program's configuration. Provide at least one of start_times, frequency or budget",
+      "description": "Update a program's configuration. Provide at least one of start_times, frequency, budget or program_start_date",
       "fields": {
         "entity_id": {
           "name": "Program switch",
@@ -153,6 +153,10 @@
         "budget": {
           "name": "Budget",
           "description": "Watering budget as a percentage (0-200). Scales run times up or down"
+        },
+        "program_start_date": {
+          "name": "Program start date",
+          "description": "Date the program starts. Interval programs appear to be counted from it"
         }
       }
     }

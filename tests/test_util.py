@@ -1,7 +1,8 @@
 """Test BHyve utility functions."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 from homeassistant.config_entries import ConfigEntry
@@ -10,7 +11,9 @@ from homeassistant.util import dt
 from custom_components.bhyve.const import CONF_DEVICES
 from custom_components.bhyve.util import (
     filter_configured_devices,
+    orbit_date_timestamp,
     orbit_time_to_local_time,
+    orbit_timestamp_date,
 )
 
 # Test constants
@@ -20,6 +23,28 @@ EXPECTED_MIXED_DEVICES = 2
 EXPECTED_DEFAULT_NAME_DEVICES = 3
 EXPECTED_ORDER_DEVICES = 3
 EXPECTED_SPECIAL_CHAR_DEVICES = 3
+
+
+@pytest.mark.parametrize(
+    ("time_zone", "timestamp"),
+    [
+        ("America/Phoenix", "2026-12-28T07:00:00.000Z"),
+        ("Australia/Brisbane", "2026-12-27T14:00:00.000Z"),
+        ("Europe/Rome", "2026-12-27T23:00:00.000Z"),
+        ("UTC", "2026-12-28T00:00:00.000Z"),
+    ],
+)
+def test_orbit_date_round_trip(time_zone: str, timestamp: str) -> None:
+    """A date is sent as midnight in the zone and reads back as the same date."""
+    zone = ZoneInfo(time_zone)
+    assert orbit_date_timestamp(date(2026, 12, 28), zone) == timestamp
+    assert orbit_timestamp_date(timestamp, zone) == date(2026, 12, 28)
+
+
+@pytest.mark.parametrize("timestamp", [None, "", "not a timestamp"])
+def test_orbit_timestamp_date_without_date(timestamp: str | None) -> None:
+    """A missing or invalid timestamp has no date."""
+    assert orbit_timestamp_date(timestamp, ZoneInfo("UTC")) is None
 
 
 class TestOrbitTimeToLocalTime:

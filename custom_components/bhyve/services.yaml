@@ -60,7 +60,7 @@ start_program:
       example: "valve.backyard_zone"
 
 update_program:
-  description: Update a program's configuration. Provide at least one of start_times, frequency or budget
+  description: Update a program's configuration. Provide at least one of start_times, frequency, budget or program_start_date
   fields:
     entity_id:
       description: Program switch
@@ -74,3 +74,6 @@ update_program:
     budget:
       description: Watering budget as a percentage (0-200). Scales run times up or down
       example: 50
+    program_start_date:
+      description: Date the program starts (YYYY-MM-DD). Interval programs appear to be counted from it
+      example: "2026-06-01"
